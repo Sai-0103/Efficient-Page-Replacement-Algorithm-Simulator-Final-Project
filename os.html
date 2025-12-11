@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Page Replacement Simulator - Animated</title>
+  <style>
+    /* --- CSS VARIABLES & THEME --- */
+    :root {
+      /* Dark Theme Default */
+      --bg-body: #0f172a;
+      --bg-card: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: rgba(255,255,255,0.08);
+      --input-bg: rgba(0,0,0,0.2);
+      
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --glass: rgba(255,255,255,0.03);
+      
+      --frame-empty: #334155;
+      --frame-filled: #475569;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+    }
+
+    [data-theme="light"] {
+      --bg-body: #f8fafc;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --input-bg: #f1f5f9;
+      
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --frame-empty: #e2e8f0;
+      --frame-filled: #cbd5e1;
+      --glass: rgba(0,0,0,0.03);
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    * { box-sizing: border-box; transition: background-color 0.3s, color 0.3s; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: var(--bg-body); color: var(--text-main); padding-bottom: 40px; }
+
+    /* --- HEADER --- */
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 18px 4%; background: var(--bg-card); border-bottom: 1px solid var(--border);
+      margin-bottom: 25px;
+    }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    .theme-toggle {
+      background: none; border: 1px solid var(--border); color: var(--text-main);
+      padding: 8px 12px; border-radius: 8px; cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .theme-toggle:hover { background: var(--glass); }
+
+    /* --- LAYOUT --- */
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 20px; }
+    .top-section { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; }
+    .card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+    h2 { margin: 0 0 15px 0; font-size: 1.1rem; color: var(--accent); }
+
+    /* --- FORMS --- */
+    .form-grid { display: flex; flex-direction: column; gap: 15px; }
+    .input-group { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.85rem; color: var(--text-muted); }
+    input, select {
+      padding: 10px; background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text-main); width: 100%;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+
+    /* --- BUTTONS --- */
+    .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+    button { padding: 10px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
+    .btn-primary { background: var(--accent); color: white; width: 100%; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+    .btn-secondary:hover { border-color: var(--text-muted); color: var(--text-main); }
+
+    /* --- METRICS --- */
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .metric-box { background: var(--input-bg); padding: 12px; border-radius: 8px; text-align: center; }
+    .metric-box h3 { margin: 0; font-size: 0.75rem; color: var(--text-muted); font-weight: normal; }
+    .metric-val { font-size: 1.4rem; font-weight: bold; display: block; margin-top: 4px; }
+    .text-danger { color: var(--danger); }
+    .text-success { color: var(--success); }
+
+    /* --- VISUALIZATION CONTAINER --- */
+    .visualization-wrapper { min-height: 300px; }
+    .viz-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .legend { display: flex; gap: 15px; font-size: 0.85rem; color: var(--text-muted); }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot.hit { background: var(--success); }
+    .dot.fault { background: var(--danger); }
+
+    /* --- SIMULATION STEPS (SCROLLABLE) --- */
+    .sim-container {
+      display: flex;
+      gap: 15px;
+      overflow-x: auto;
+      padding-bottom: 15px;
+      min-height: 200px;
+    }
+    .placeholder-text { margin: auto; color: var(--text-muted); font-style: italic; }
+
+    /* Individual Step Column */
+    .step-col {
+      flex: 0 0 70px; /* Fixed width per step */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      animation: fadeIn 0.4s forwards;
+    }
+
+    /* The incoming page number on top */
+    .step-input {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: bold;
+      background: var(--input-bg);
+      border: 2px solid var(--border);
+      margin-bottom: 5px;
+    }
+    .step-input.hit { border-color: var(--success); color: var(--success); background: rgba(16, 185, 129, 0.1); }
+    .step-input.fault { border-color: var(--danger); color: var(--danger); background: rgba(239, 68, 68, 0.1); }
+
+    /* The Frame Stack */
+    .frame-stack {
+      display: flex; flex-direction: column; width: 100%;
+      border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    }
+    .frame-box {
+      height: 35px;
+      display: flex; align-items: center; justify-content: center;
+      border-bottom: 1px solid var(--border);
+      background: var(--frame-empty);
+      font-size: 0.9rem;
+    }
+    .frame-box:last-child { border-bottom: none; }
+    .frame-box.active { background: var(--frame-filled); font-weight: bold; }
+    .frame-box.victim { animation: flashRed 0.5s; }
+
+    /* Status label at bottom */
+    .status-label { font-size: 0.75rem; font-weight: bold; text-transform: uppercase; }
+    .status-label.HIT { color: var(--success); }
+    .status-label.MISS { color: var(--danger); }
+
+    /* Animations */
+    @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } from { opacity: 0; transform: translateY(10px); } }
+    @keyframes flashRed { 0% { background: var(--danger); } 100% { background: var(--frame-filled); } }
+
+    /* Mobile */
+    @media (max-width: 800px) { .top-section { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body data-theme="dark">
+
+  <header>
+    <div>
+      <h1>Page Replacement Simulator</h1>
+      <span style="color:var(--text-muted); font-size:0.9rem;">FIFO | LRU | Optimal | Visualized</span>
+    </div>
+    <button id="themeToggle" class="theme-toggle">
+      <span id="themeIcon">☀️</span> Toggle Theme
+    </button>
+  </header>
+
+  <main class="container">
+    
+    <section class="top-section">
+      <div class="card">
+        <h2>1. Configuration</h2>
+        <form id="configForm">
+          <div class="form-grid">
+            <div class="input-group">
+              <label>Reference String <small>(Space separated, e.g. 7 0 1 2)</small></label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="refString" placeholder="e.g. 7 0 1 2 0 3 0 4" required>
+                <button type="button" id="randomBtn" class="btn-secondary" title="Randomize">🎲</button>
+              </div>
+            </div>
+            
+            <div class="input-group">
+              <label>Number of Frames</label>
+              <input type="number" id="frameCount" min="1" max="10" value="3" required>
+            </div>
+
+            <div class="input-group">
+              <label>Algorithm</label>
+              <select id="algoSelect">
+                <option value="FIFO">First-In First-Out (FIFO)</option>
+                <option value="LRU">Least Recently Used (LRU)</option>
+                <option value="OPT">Optimal (OPT)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button type="submit" id="runBtn" class="btn-primary">Simulate</button>
+            <button type="button" id="resetBtn" class="btn-secondary">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card metrics-card">
+        <h2>2. Performance Metrics</h2>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <h3>Total Page Faults</h3>
+            <span id="totalFaults" class="metric-val text-danger">-</span>
+          </div>
+          <div class="metric-box">
+            <h3>Total Hits</h3>
+            <span id="totalHits" class="metric-val text-success">-</span>
+          </div>
+          <div class="metric-box">
+            <h3>Hit Ratio</h3>
+            <span id="hitRatio" class="metric-val">-</span>
+          </div>
+          <div class="metric-box">
+            <h3>Fault Ratio</h3>
+            <span id="faultRatio" class="metric-val">-</span>
+          </div>
+        </div>
+        <button id="exportBtn" class="btn-secondary" style="width:100%; margin-top:15px;">Export Results (CSV)</button>
+      </div>
+    </section>
+
+    <section class="card visualization-wrapper">
+      <div class="viz-header">
+        <h2>Visual Execution Steps</h2>
+        <div class="legend">
+          <span class="legend-item"><span class="dot hit"></span> Hit</span>
+          <span class="legend-item"><span class="dot fault"></span> Miss/Fault</span>
+        </div>
+      </div>
+      
+      <div id="simContainer" class="sim-container">
+        <div class="placeholder-text">Run the simulation to see the frame visualization.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /* ================= SYSTEM STATE ================= */
+    const state = {
+      refString: [],
+      frameCount: 3,
+      steps: [] // Stores the history of the simulation
+    };
+
+    // DOM Elements
+    const refInput = document.getElementById('refString');
+    const frameInput = document.getElementById('frameCount');
+    const algoSelect = document.getElementById('algoSelect');
+    const simContainer = document.getElementById('simContainer');
+    const randomBtn = document.getElementById('randomBtn');
+    const runBtn = document.getElementById('runBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const themeBtn = document.getElementById('themeToggle');
+    const exportBtn = document.getElementById('exportBtn');
+
+    // Metrics Elements
+    const elTotalFaults = document.getElementById('totalFaults');
+    const elTotalHits = document.getElementById('totalHits');
+    const elHitRatio = document.getElementById('hitRatio');
+    const elFaultRatio = document.getElementById('faultRatio');
+
+    /* ================= THEME TOGGLE ================= */
+    themeBtn.addEventListener('click', () => {
+      const body = document.body;
+      const next = body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      body.setAttribute('data-theme', next);
+      document.getElementById('themeIcon').textContent = next === 'light' ? '🌙' : '☀️';
+    });
+
+    /* ================= UTILITIES ================= */
+    randomBtn.addEventListener('click', () => {
+      const len = 12 + Math.floor(Math.random() * 8); // 12-20 numbers
+      let arr = [];
+      for(let i=0; i<len; i++) {
+        arr.push(Math.floor(Math.random() * 8)); // pages 0-7
+      }
+      refInput.value = arr.join(' ');
+    });
+
+    resetBtn.addEventListener('click', () => {
+      simContainer.innerHTML = '<div class="placeholder-text">Run the simulation to see the frame visualization.</div>';
+      updateMetrics(0, 0, 0);
+      refInput.value = '';
+    });
+
+    /* ================= CORE LOGIC ================= */
+    document.getElementById('configForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      
+      // Parse Inputs
+      const rawRef = refInput.value.trim().split(/\s+/).map(Number);
+      if(rawRef.some(isNaN)) { alert("Invalid Reference String"); return; }
+      
+      state.refString = rawRef;
+      state.frameCount = parseInt(frameInput.value);
+      const algo = algoSelect.value;
+
+      // Run Algorithm
+      if(algo === 'FIFO') runFIFO();
+      else if(algo === 'LRU') runLRU();
+      else if(algo === 'OPT') runOPT();
+      
+      // Visualize
+      renderSimulation();
+    });
+
+    function runFIFO() {
+      let frames = new Array(state.frameCount).fill(null);
+      let queue = []; // To track arrival order
+      state.steps = [];
+
+      state.refString.forEach(page => {
+        let status = 'MISS';
+        let victim = null;
+
+        if(frames.includes(page)) {
+          status = 'HIT';
+        } else {
+          // FAULT
+          if(frames.includes(null)) {
+            // Empty slot available
+            const emptyIdx = frames.indexOf(null);
+            frames[emptyIdx] = page;
+            queue.push(page);
+          } else {
+            // Replacement needed
+            victim = queue.shift();
+            const victimIdx = frames.indexOf(victim);
+            frames[victimIdx] = page;
+            queue.push(page);
+          }
+        }
+        
+        saveStep(page, frames, status, victim);
+      });
+    }
+
+    function runLRU() {
+      let frames = new Array(state.frameCount).fill(null);
+      let lastUsed = new Map(); // Map page -> timestamp (index)
+      state.steps = [];
+
+      state.refString.forEach((page, timeIdx) => {
+        let status = 'MISS';
+        let victim = null;
+
+        if(frames.includes(page)) {
+          status = 'HIT';
+        } else {
+          // FAULT
+          if(frames.includes(null)) {
+            const emptyIdx = frames.indexOf(null);
+            frames[emptyIdx] = page;
+          } else {
+            // Find LRU
+            let lruPage = -1;
+            let minTime = Infinity;
+            
+            frames.forEach(f => {
+              const t = lastUsed.has(f) ? lastUsed.get(f) : -1;
+              if(t < minTime) { minTime = t; lruPage = f; }
+            });
+            
+            victim = lruPage;
+            const victimIdx = frames.indexOf(victim);
+            frames[victimIdx] = page;
+          }
+        }
+        
+        lastUsed.set(page, timeIdx);
+        saveStep(page, frames, status, victim);
+      });
+    }
+
+    function runOPT() {
+      let frames = new Array(state.frameCount).fill(null);
+      state.steps = [];
+
+      state.refString.forEach((page, currentIdx) => {
+        let status = 'MISS';
+        let victim = null;
+
+        if(frames.includes(page)) {
+          status = 'HIT';
+        } else {
+          // FAULT
+          if(frames.includes(null)) {
+            const emptyIdx = frames.indexOf(null);
+            frames[emptyIdx] = page;
+          } else {
+            // Find Optimal Victim (furthest in future)
+            let furthest = -1;
+            let victimIdx = -1;
+
+            frames.forEach((f, fIdx) => {
+              // Find next occurrence of f starting from currentIdx + 1
+              let nextUse = state.refString.slice(currentIdx + 1).indexOf(f);
+              
+              // If not found, it's infinity (best candidate)
+              if(nextUse === -1) nextUse = Infinity;
+              
+              if(nextUse > furthest) {
+                furthest = nextUse;
+                victimIdx = fIdx;
+              }
+            });
+            
+            victim = frames[victimIdx];
+            frames[victimIdx] = page;
+          }
+        }
+        
+        saveStep(page, frames, status, victim);
+      });
+    }
+
+    // Helper to deep copy state for history
+    function saveStep(input, currentFrames, status, victim) {
+      state.steps.push({
+        input: input,
+        frames: [...currentFrames], // Copy array
+        status: status,
+        victim: victim
+      });
+    }
+
+    /* ================= RENDERING ================= */
+    function renderSimulation() {
+      simContainer.innerHTML = '';
+      let hits = 0;
+      let faults = 0;
+
+      state.steps.forEach((step, index) => {
+        if(step.status === 'HIT') hits++; else faults++;
+
+        // Create Column
+        const col = document.createElement('div');
+        col.className = 'step-col';
+        col.style.animationDelay = `${index * 0.1}s`; // Staggered animation
+
+        // 1. Input Bubble
+        const inputDiv = document.createElement('div');
+        inputDiv.className = `step-input ${step.status === 'HIT' ? 'hit' : 'fault'}`;
+        inputDiv.textContent = step.input;
+        col.appendChild(inputDiv);
+
+        // 2. Frame Stack
+        const stackDiv = document.createElement('div');
+        stackDiv.className = 'frame-stack';
+        
+        // Fill empty slots visually if needed (though logic handles nulls)
+        for(let i=0; i<state.frameCount; i++) {
+          const val = step.frames[i];
+          const frameDiv = document.createElement('div');
+          frameDiv.className = 'frame-box';
+          
+          if(val !== null) {
+            frameDiv.classList.add('active');
+            frameDiv.textContent = val;
+            // Optional: Highlight the one that just changed? 
+            // For simplicity, we just show state. 
+          } else {
+            frameDiv.textContent = '-';
+          }
+          stackDiv.appendChild(frameDiv);
+        }
+        col.appendChild(stackDiv);
+
+        // 3. Status Label
+        const statusDiv = document.createElement('div');
+        statusDiv.className = `status-label ${step.status}`;
+        statusDiv.textContent = step.status;
+        col.appendChild(statusDiv);
+
+        simContainer.appendChild(col);
+      });
+
+      updateMetrics(hits, faults, state.steps.length);
+    }
+
+    function updateMetrics(hits, faults, total) {
+      elTotalHits.textContent = hits;
+      elTotalFaults.textContent = faults;
+      
+      if(total > 0) {
+        elHitRatio.textContent = ((hits / total) * 100).toFixed(1) + '%';
+        elFaultRatio.textContent = ((faults / total) * 100).toFixed(1) + '%';
+      } else {
+        elHitRatio.textContent = '-';
+        elFaultRatio.textContent = '-';
+      }
+    }
+
+    /* ================= EXPORT CSV ================= */
+    exportBtn.addEventListener('click', () => {
+      if(!state.steps.length) { alert("Run simulation first."); return; }
+      
+      let csv = "Step,Input Page,Frames State,Status\n";
+      state.steps.forEach((s, i) => {
+        const frameStr = s.frames.map(f => f === null ? '-' : f).join(' | ');
+        csv += `${i+1},${s.input},"${frameStr}",${s.status}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `page_replacement_${algoSelect.value}.csv`;
+      a.click();
+    });
+  </script>
+</body>
+</html>
